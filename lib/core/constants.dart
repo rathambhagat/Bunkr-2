@@ -1,0 +1,39 @@
+class AppConstants {
+  const AppConstants._();
+
+  static const List<String> periodStarts = <String>[
+    '09:00',
+    '10:00',
+    '11:00',
+    '12:00',
+    '13:00',
+    '14:00',
+    '15:00',
+    '16:00',
+  ];
+
+  static const List<String> periodEnds = <String>[
+    '10:00',
+    '11:00',
+    '12:00',
+    '13:00',
+    '14:00',
+    '15:00',
+    '16:00',
+    '17:00',
+  ];
+
+  static String periodStart(int period) {
+    if (period < 0 || period >= periodStarts.length) {
+      return '--:--';
+    }
+    return periodStarts[period];
+  }
+
+  static String periodRange(int period) {
+    if (period < 0 || period >= periodStarts.length) {
+      return '--:--';
+    }
+    return '${periodStarts[period]} - ${periodEnds[period]}';
+  }
+}

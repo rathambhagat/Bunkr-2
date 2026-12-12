@@ -1,0 +1,17 @@
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.idea/
+.vscode/
+*.iml
+*.log
+android/
+ios/
+web/
+linux/
+macos/
+windows/
+local.properties
+.DS_Store
