@@ -18,6 +18,9 @@ class MainShell extends StatelessWidget {
     if (currentPath.startsWith('/stats')) {
       return 2;
     }
+    if (currentPath.startsWith('/history')) {
+      return 3;
+    }
     return 0;
   }
 
@@ -34,8 +37,10 @@ class MainShell extends StatelessWidget {
             context.go('/dashboard');
           } else if (index == 1) {
             context.go('/timetable');
-          } else {
+          } else if (index == 2) {
             context.go('/stats');
+          } else {
+            context.go('/history');
           }
         },
         destinations: const <NavigationDestination>[
@@ -53,6 +58,11 @@ class MainShell extends StatelessWidget {
             icon: Icon(Icons.pie_chart_outline_rounded),
             selectedIcon: Icon(Icons.pie_chart_rounded),
             label: 'Stats',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_rounded),
+            selectedIcon: Icon(Icons.history_rounded),
+            label: 'History',
           ),
         ],
       ),

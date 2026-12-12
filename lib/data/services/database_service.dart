@@ -116,6 +116,83 @@ class DatabaseService {
     return _logsBox.values.toList();
   }
 
+  int _totalContribution(AttendanceStatus status) {
+    return status == AttendanceStatus.cancel ? 0 : 1;
+  }
+
+  int _attendedContribution(AttendanceStatus status) {
+    return status == AttendanceStatus.present ? 1 : 0;
+  }
+
+  int _bunkContribution(AttendanceStatus status) {
+    return status == AttendanceStatus.bunk ? 1 : 0;
+  }
+
+  Future<void> updateLogStatus(
+    String logId,
+    AttendanceStatus newStatus,
+  ) async {
+    final log = _logsBox.get(logId);
+    if (log == null || log.status == newStatus) {
+      return;
+    }
+    final subject = _subjectsBox.get(log.subjectId);
+    if (subject != null) {
+      final total = subject.totalClasses -
+          _totalContribution(log.status) +
+          _totalContribution(newStatus);
+      final attended = subject.attendedClasses -
+          _attendedContribution(log.status) +
+          _attendedContribution(newStatus);
+      final bunked = subject.bunkedClasses -
+          _bunkContribution(log.status) +
+          _bunkContribution(newStatus);
+
+      await _subjectsBox.put(
+        subject.id,
+        subject.copyWith(
+          totalClasses: total < 0 ? 0 : total,
+          attendedClasses: attended < 0 ? 0 : attended,
+          bunkedClasses: bunked < 0 ? 0 : bunked,
+        ),
+      );
+    }
+    await _logsBox.put(
+      log.id,
+      AttendanceLog(
+        id: log.id,
+        date: log.date,
+        subjectId: log.subjectId,
+        status: newStatus,
+        periodNumber: log.periodNumber,
+      ),
+    );
+  }
+
+  Future<void> deleteLog(String logId) async {
+    final log = _logsBox.get(logId);
+    if (log == null) {
+      return;
+    }
+    final subject = _subjectsBox.get(log.subjectId);
+    if (subject != null) {
+      final total = subject.totalClasses - _totalContribution(log.status);
+      final attended =
+          subject.attendedClasses - _attendedContribution(log.status);
+      final bunked = subject.bunkedClasses - _bunkContribution(log.status);
+
+      await _subjectsBox.put(
+        subject.id,
+        subject.copyWith(
+          totalClasses: total < 0 ? 0 : total,
+          attendedClasses: attended < 0 ? 0 : attended,
+          bunkedClasses: bunked < 0 ? 0 : bunked,
+        ),
+      );
+    }
+    await _logsBox.delete(log.id);
+  }
+
   Future<void> markAttendance(
     String subjectId,
     AttendanceStatus status, {

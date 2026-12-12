@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/math_engine.dart';
 import '../../core/theme/app_colors.dart';
+import '../../data/models/attendance_log.dart';
 import '../../data/models/daily_override.dart';
 import '../../data/models/enums.dart';
 import '../../data/models/subject.dart';
@@ -30,6 +31,20 @@ final Provider<List<DailyOverride>> overridesProvider =
     Provider<List<DailyOverride>>((ref) {
   ref.watch(dataVersionProvider);
   return DatabaseService.instance.getAllOverrides();
+});
+
+final Provider<List<AttendanceLog>> attendanceLogsProvider =
+    Provider<List<AttendanceLog>>((ref) {
+  ref.watch(dataVersionProvider);
+  final logs = DatabaseService.instance.getAllLogs();
+  logs.sort((a, b) {
+    final byDate = b.date.compareTo(a.date);
+    if (byDate != 0) {
+      return byDate;
+    }
+    return b.periodNumber.compareTo(a.periodNumber);
+  });
+  return logs;
 });
 
 final subjectByIdProvider = Provider.family<Subject?, String>((ref, id) {

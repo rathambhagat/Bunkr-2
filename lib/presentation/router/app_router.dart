@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../screens/dashboard_screen.dart';
+import '../screens/history_screen.dart';
 import '../screens/main_shell.dart';
 import '../screens/stats_screen.dart';
 import '../screens/subject_detail_screen.dart';
@@ -34,6 +35,10 @@ final GoRouter appRouter = GoRouter(
         GoRoute(
           path: '/stats',
           builder: (context, state) => const StatsScreen(),
+        ),
+        GoRoute(
+          path: '/history',
+          builder: (context, state) => const HistoryScreen(),
         ),
       ],
     ),
