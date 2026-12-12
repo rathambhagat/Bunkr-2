@@ -279,6 +279,6 @@ class _StatusButton extends StatelessWidget {
     )
         .animate()
         .fadeIn(duration: 300.ms)
-        .scale(begin: 0.92, curve: Curves.easeOutBack);
+        .scale(begin: const Offset(0.92, 0.92), curve: Curves.easeOutBack);
   }
 }

@@ -566,7 +566,7 @@ class _SwipeBackground extends StatelessWidget {
           ],
         ),
       ),
-      child: Icon(icon, color: Colors.white, size: 26),
+      child: Icon(icon, color: context.palette.textPrimary, size: 26),
     );
   }
 }
