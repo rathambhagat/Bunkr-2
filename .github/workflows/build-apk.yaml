@@ -32,6 +32,19 @@ jobs:
       run: |
         flutter create --project-name bunkr --org com.bunkr --platforms=android /tmp/bunkr_scaffold
         cp -r /tmp/bunkr_scaffold/android .
+        python3 - <<'PY'
+        import re, pathlib
+        path = pathlib.Path('android/settings.gradle')
+        text = path.read_text()
+        text = re.sub(
+            r'(id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+["\'])[^"\']+(["\'])',
+            r'\g<1>1.9.24\2',
+            text,
+        )
+        path.write_text(text)
+        print('--- android/settings.gradle ---')
+        print(text)
+        PY
 
     - name: Get dependencies
       run: flutter pub get
