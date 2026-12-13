@@ -9,6 +9,7 @@ import '../../data/models/enums.dart';
 import '../../data/models/subject.dart';
 import '../../data/models/timetable_slot.dart';
 import '../../data/services/database_service.dart';
+import '../models/class_block.dart';
 
 final Provider<DatabaseService> databaseServiceProvider =
     Provider<DatabaseService>((ref) => DatabaseService.instance);
@@ -73,6 +74,16 @@ final Provider<List<TimetableSlot>> todayClassesProvider =
     return const <TimetableSlot>[];
   }
   return DatabaseService.instance.getTodayClasses(day);
+});
+
+final Provider<List<ClassBlock>> todayBlocksProvider =
+    Provider<List<ClassBlock>>((ref) {
+  ref.watch(dataVersionProvider);
+  final day = ref.watch(todayDayProvider);
+  if (day == null) {
+    return const <ClassBlock>[];
+  }
+  return DatabaseService.instance.getTodayBlocks(day);
 });
 
 final todayStatusProvider = Provider.family<AttendanceStatus?, int>((ref, period) {

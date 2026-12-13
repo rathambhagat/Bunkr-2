@@ -36,4 +36,14 @@ class AppConstants {
     }
     return '${periodStarts[period]} - ${periodEnds[period]}';
   }
+
+  static String blockRange(int startPeriod, int endPeriod) {
+    if (startPeriod < 0 ||
+        startPeriod >= periodStarts.length ||
+        endPeriod < 0 ||
+        endPeriod >= periodEnds.length) {
+      return '--:--';
+    }
+    return '${periodStarts[startPeriod]} - ${periodEnds[endPeriod]}';
+  }
 }

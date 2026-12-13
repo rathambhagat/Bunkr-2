@@ -2,6 +2,7 @@ import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/math_engine.dart';
+import '../../domain/models/class_block.dart';
 import '../models/adapters.dart';
 import '../models/attendance_log.dart';
 import '../models/daily_override.dart';
@@ -244,14 +245,23 @@ class DatabaseService {
     await _logsBox.put(log.id, log);
   }
 
-  List<TimetableSlot> getTodayClasses(DayOfWeek today) {
-    final todayDate = dateOnly(DateTime.now());
+  List<TimetableSlot> _rawSlotsForDay(DayOfWeek day) {
+    final result = <TimetableSlot>[
+      for (final slot in _timetableBox.values)
+        if (slot.day == day) slot,
+    ]..sort((a, b) => a.periodNumber.compareTo(b.periodNumber));
+    return result;
+  }
+
+  List<TimetableSlot> getSlotsForDay(DayOfWeek day, DateTime date) {
+    final target = dateOnly(date);
     final overrides =
-        _overridesBox.values.where((o) => isSameDate(o.date, todayDate));
+        _overridesBox.values.where((o) => isSameDate(o.date, target));
 
     final result = <TimetableSlot>[];
-    for (final slot in _timetableBox.values) {
-      if (slot.day != today || slot.isRecess) {
+    for (final slot in _rawSlotsForDay(day)) {
+      if (slot.isRecess) {
+        result.add(slot);
         continue;
       }
       DailyOverride? override;
@@ -266,8 +276,50 @@ class DatabaseService {
         result.add(slot);
       }
     }
-    result.sort((a, b) => a.periodNumber.compareTo(b.periodNumber));
     return result;
+  }
+
+  List<TimetableSlot> getTodayClasses(DayOfWeek today) {
+    return getSlotsForDay(today, DateTime.now())
+        .where((slot) => !slot.isRecess)
+        .toList();
+  }
+
+  List<ClassBlock> getBlocksForDay(DayOfWeek day, DateTime date) {
+    final target = dateOnly(date);
+    final subjects = <String, Subject>{
+      for (final subject in _subjectsBox.values) subject.id: subject,
+    };
+    final blocks = ClassBlockBuilder.build(
+      slots: _rawSlotsForDay(day),
+      date: target,
+      subjects: subjects,
+    );
+    final overrides = _overridesBox.values
+        .where((override) => isSameDate(override.date, target))
+        .toList();
+
+    return blocks.map((block) {
+      if (block.isRecess) {
+        return block;
+      }
+      DailyOverride? override;
+      for (final item in overrides) {
+        if (item.periodNumber >= block.startPeriod &&
+            item.periodNumber <= block.endPeriod) {
+          override = item;
+        }
+      }
+      return override == null
+          ? block
+          : block.copyWith(subjectId: override.newSubjectId);
+    }).toList();
+  }
+
+  List<ClassBlock> getTodayBlocks(DayOfWeek today) {
+    return getBlocksForDay(today, DateTime.now())
+        .where((block) => !block.isRecess)
+        .toList();
   }
 
   AttendanceStatus? getStatusFor(DateTime date, int periodNumber) {
@@ -275,6 +327,23 @@ class DatabaseService {
     AttendanceStatus? status;
     for (final log in _logsBox.values) {
       if (log.periodNumber == periodNumber && isSameDate(log.date, target)) {
+        status = log.status;
+      }
+    }
+    return status;
+  }
+
+  AttendanceStatus? getStatusForBlock(
+    DateTime date,
+    int startPeriod,
+    int endPeriod,
+  ) {
+    final target = dateOnly(date);
+    AttendanceStatus? status;
+    for (final log in _logsBox.values) {
+      if (isSameDate(log.date, target) &&
+          log.periodNumber >= startPeriod &&
+          log.periodNumber <= endPeriod) {
         status = log.status;
       }
     }

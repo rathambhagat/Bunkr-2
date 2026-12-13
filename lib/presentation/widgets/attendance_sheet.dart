@@ -6,14 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants.dart';
 import '../../core/theme/palette.dart';
 import '../../data/models/enums.dart';
-import '../../data/models/timetable_slot.dart';
 import '../../data/services/database_service.dart';
+import '../../domain/models/class_block.dart';
 import '../../domain/providers/app_providers.dart';
 import 'status_lottie.dart';
 
 Future<void> showAttendanceSheet({
   required BuildContext context,
-  required TimetableSlot slot,
+  required ClassBlock block,
   required String subjectName,
 }) {
   return showModalBottomSheet<void>(
@@ -22,17 +22,17 @@ Future<void> showAttendanceSheet({
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black54,
     builder: (sheetContext) {
-      return _AttendanceSheet(slot: slot, subjectName: subjectName);
+      return _AttendanceSheet(block: block, subjectName: subjectName);
     },
   );
 }
 
 class _AttendanceSheet extends ConsumerWidget {
-  final TimetableSlot slot;
+  final ClassBlock block;
   final String subjectName;
 
   const _AttendanceSheet({
-    required this.slot,
+    required this.block,
     required this.subjectName,
   });
 
@@ -73,9 +73,9 @@ class _AttendanceSheet extends ConsumerWidget {
 
     if (status != AttendanceStatus.cancel) {
       await DatabaseService.instance.markAttendance(
-        slot.subjectId,
+        block.subjectId,
         status,
-        periodNumber: slot.periodNumber,
+        periodNumber: block.startPeriod,
       );
       ref.read(dataVersionProvider.notifier).state++;
     }
@@ -163,7 +163,7 @@ class _AttendanceSheet extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Period ${slot.periodNumber}  •  ${AppConstants.periodRange(slot.periodNumber)}  •  ${slot.roomNo}',
+                  '${block.periodLabel}  •  ${AppConstants.blockRange(block.startPeriod, block.endPeriod)}  •  ${block.roomNo}',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: palette.textSecondary,

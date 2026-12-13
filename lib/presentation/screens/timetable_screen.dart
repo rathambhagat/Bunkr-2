@@ -5,11 +5,11 @@ import 'package:intl/intl.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme/palette.dart';
-import '../../data/models/daily_override.dart';
 import '../../data/models/enums.dart';
 import '../../data/models/subject.dart';
 import '../../data/models/timetable_slot.dart';
 import '../../data/services/database_service.dart';
+import '../../domain/models/class_block.dart';
 import '../../domain/providers/app_providers.dart';
 import '../widgets/glass_background.dart';
 import '../widgets/glass_card.dart';
@@ -36,14 +36,22 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
   }
 
   Future<void> _openOverride({
-    required TimetableSlot slot,
+    required ClassBlock block,
     required DayOfWeek day,
     required List<Subject> subjects,
     required String currentSubjectId,
+    required Map<int, String> originalSubjectIds,
   }) async {
     final palette = context.palette;
     final date = DatabaseService.nextDateFor(day);
     var selectedId = currentSubjectId;
+
+    List<int> periods() => <int>[
+          for (var period = block.startPeriod;
+              period <= block.endPeriod;
+              period++)
+            period,
+        ];
 
     await showModalBottomSheet<void>(
       context: context,
@@ -104,7 +112,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '${DateFormat('EEE, d MMM').format(date)}  •  Period ${slot.periodNumber} only',
+                          '${DateFormat('EEE, d MMM').format(date)}  •  ${block.periodLabel}${block.isMultiPeriod ? ' (${block.periodCount} hrs)' : ''} for ${DateFormat('EEEE').format(date)} only',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: palette.textSecondary,
@@ -164,10 +172,12 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                             Expanded(
                               child: OutlinedButton.icon(
                                 onPressed: () async {
-                                  await DatabaseService.instance.clearOverride(
-                                    date,
-                                    slot.periodNumber,
-                                  );
+                                  for (final period in periods()) {
+                                    await DatabaseService.instance.clearOverride(
+                                      date,
+                                      period,
+                                    );
+                                  }
                                   ref
                                       .read(dataVersionProvider.notifier)
                                       .state++;
@@ -189,12 +199,16 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                             Expanded(
                               child: FilledButton.icon(
                                 onPressed: () async {
-                                  await DatabaseService.instance.setOverride(
-                                    date: date,
-                                    periodNumber: slot.periodNumber,
-                                    originalSubjectId: slot.subjectId,
-                                    newSubjectId: selectedId,
-                                  );
+                                  for (final period in periods()) {
+                                    await DatabaseService.instance.setOverride(
+                                      date: date,
+                                      periodNumber: period,
+                                      originalSubjectId:
+                                          originalSubjectIds[period] ??
+                                              block.subjectId,
+                                      newSubjectId: selectedId,
+                                    );
+                                  }
                                   ref
                                       .read(dataVersionProvider.notifier)
                                       .state++;
@@ -243,6 +257,12 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
       for (final slot in slots)
         if (slot.day == day) slot,
     ]..sort((a, b) => a.periodNumber.compareTo(b.periodNumber));
+
+    final originalSubjectIds = <int, String>{
+      for (final slot in daySlots) slot.periodNumber: slot.subjectId,
+    };
+
+    final dayBlocks = DatabaseService.instance.getBlocksForDay(day, date);
 
     return GlassBackground(
       child: SafeArea(
@@ -362,10 +382,10 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 110),
-                itemCount: daySlots.length,
+                itemCount: dayBlocks.length,
                 itemBuilder: (context, index) {
-                  final slot = daySlots[index];
-                  if (slot.isRecess) {
+                  final block = dayBlocks[index];
+                  if (block.isRecess) {
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: GlassCard(
@@ -380,7 +400,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                             ),
                             const SizedBox(width: 10),
                             Text(
-                              'Recess  •  ${AppConstants.periodRange(slot.periodNumber)}',
+                              'Recess  •  ${AppConstants.blockRange(block.startPeriod, block.endPeriod)}',
                               style: TextStyle(
                                 color: palette.textSecondary,
                                 fontSize: 13,
@@ -393,27 +413,32 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                     );
                   }
 
-                  DailyOverride? override;
+                  final changed = overrides.any(
+                    (item) =>
+                        DatabaseService.isSameDate(item.date, date) &&
+                        item.periodNumber >= block.startPeriod &&
+                        item.periodNumber <= block.endPeriod,
+                  );
+                  var effectiveId = block.subjectId;
                   for (final item in overrides) {
-                    if (item.periodNumber == slot.periodNumber &&
-                        DatabaseService.isSameDate(item.date, date)) {
-                      override = item;
+                    if (DatabaseService.isSameDate(item.date, date) &&
+                        item.periodNumber >= block.startPeriod &&
+                        item.periodNumber <= block.endPeriod) {
+                      effectiveId = item.newSubjectId;
                     }
                   }
-
-                  final effectiveId = override?.newSubjectId ?? slot.subjectId;
                   final subject = subjectMap[effectiveId];
-                  final changed = override != null;
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: GlassCard(
                       onTap: () {
                         _openOverride(
-                          slot: slot,
+                          block: block,
                           day: day,
                           subjects: subjects,
                           currentSubjectId: effectiveId,
+                          originalSubjectIds: originalSubjectIds,
                         );
                       },
                       padding: const EdgeInsets.all(14),
@@ -421,7 +446,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                       child: Row(
                         children: <Widget>[
                           Container(
-                            width: 58,
+                            width: 66,
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(14),
@@ -433,16 +458,20 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                             child: Column(
                               children: <Widget>[
                                 Text(
-                                  'P${slot.periodNumber}',
+                                  block.periodLabel,
                                   style: TextStyle(
                                     color: palette.accent,
-                                    fontSize: 15,
+                                    fontSize: block.isMultiPeriod ? 12 : 15,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  AppConstants.periodStart(slot.periodNumber),
+                                  block.isMultiPeriod
+                                      ? '${block.periodCount} hrs'
+                                      : AppConstants.periodStart(
+                                          block.startPeriod,
+                                        ),
                                   style: TextStyle(
                                     color: palette.textSecondary,
                                     fontSize: 10,
@@ -469,7 +498,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '${slot.roomNo.isEmpty ? 'Room TBA' : slot.roomNo}  •  ${subject?.type.label ?? 'Free'}',
+                                  '${block.roomNo.isEmpty ? 'Room TBA' : block.roomNo}  •  ${subject?.type.label ?? 'Free'}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(

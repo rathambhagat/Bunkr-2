@@ -8,8 +8,8 @@ import '../../core/constants.dart';
 import '../../core/theme/palette.dart';
 import '../../data/models/enums.dart';
 import '../../data/models/subject.dart';
-import '../../data/models/timetable_slot.dart';
 import '../../data/services/database_service.dart';
+import '../../domain/models/class_block.dart';
 import '../../domain/providers/app_providers.dart';
 import '../widgets/attendance_sheet.dart';
 import '../widgets/glass_background.dart';
@@ -37,7 +37,7 @@ class DashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
     final overall = ref.watch(overallStatsProvider);
-    final slots = ref.watch(todayClassesProvider);
+    final blocks = ref.watch(todayBlocksProvider);
     final subjects = ref.watch(subjectsProvider);
     final day = ref.watch(todayDayProvider);
     final now = DateTime.now();
@@ -99,24 +99,28 @@ class DashboardScreen extends ConsumerWidget {
                 icon: Icons.weekend_rounded,
                 message: 'No classes today. Enjoy the weekend!',
               )
-            else if (slots.isEmpty)
+            else if (blocks.isEmpty)
               _EmptyCard(
                 icon: Icons.free_breakfast_rounded,
                 message: 'No classes scheduled for today.',
               )
             else
-              ...slots.asMap().entries.map(
+              ...blocks.asMap().entries.map(
                 (entry) {
                   final index = entry.key;
-                  final slot = entry.value;
-                  final subject = subjectMap[slot.subjectId];
-                  final status = ref.watch(todayStatusProvider(slot.periodNumber));
+                  final block = entry.value;
+                  final subject = subjectMap[block.subjectId];
+                  final status = DatabaseService.instance.getStatusForBlock(
+                    block.date,
+                    block.startPeriod,
+                    block.endPeriod,
+                  );
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Dismissible(
                       key: ValueKey<String>(
-                        '${slot.id}-${now.year}-${now.month}-${now.day}',
+                        '${block.id}-${now.year}-${now.month}-${now.day}',
                       ),
                       direction: status == null
                           ? DismissDirection.horizontal
@@ -141,14 +145,14 @@ class DashboardScreen extends ConsumerWidget {
                             : AttendanceStatus.bunk;
                         await _mark(
                           ref,
-                          slot.subjectId,
+                          block.subjectId,
                           resolved,
-                          slot.periodNumber,
+                          block.startPeriod,
                         );
                         return false;
                       },
                       child: _ClassTile(
-                        slot: slot,
+                        block: block,
                         subject: subject,
                         status: status,
                         onTap: () {
@@ -156,7 +160,7 @@ class DashboardScreen extends ConsumerWidget {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  '${status.label} already marked for this period.',
+                                  '${status.label} already marked for this class.',
                                 ),
                               ),
                             );
@@ -164,7 +168,7 @@ class DashboardScreen extends ConsumerWidget {
                           }
                           showAttendanceSheet(
                             context: context,
-                            slot: slot,
+                            block: block,
                             subjectName: subject?.name ?? 'Class',
                           );
                         },
@@ -221,6 +225,7 @@ class _Header extends StatelessWidget {
         Container(
           width: 46,
           height: 46,
+          padding: const EdgeInsets.all(2),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: LinearGradient(
@@ -231,10 +236,11 @@ class _Header extends StatelessWidget {
             ),
             border: Border.all(color: palette.glassBorder),
           ),
-          child: Icon(
-            Icons.school_rounded,
-            color: palette.accent,
-            size: 24,
+          child: ClipOval(
+            child: Image.asset(
+              'assets/images/app_logo.png',
+              fit: BoxFit.cover,
+            ),
           ),
         ),
       ],
@@ -384,13 +390,13 @@ class _OverallCard extends StatelessWidget {
 }
 
 class _ClassTile extends StatelessWidget {
-  final TimetableSlot slot;
+  final ClassBlock block;
   final Subject? subject;
   final AttendanceStatus? status;
   final VoidCallback onTap;
 
   const _ClassTile({
-    required this.slot,
+    required this.block,
     required this.subject,
     required this.status,
     required this.onTap,
@@ -435,7 +441,7 @@ class _ClassTile extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Container(
-            width: 58,
+            width: 66,
             padding: const EdgeInsets.symmetric(vertical: 10),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
@@ -445,16 +451,18 @@ class _ClassTile extends StatelessWidget {
             child: Column(
               children: <Widget>[
                 Text(
-                  'P${slot.periodNumber}',
+                  block.periodLabel,
                   style: TextStyle(
                     color: palette.accent,
-                    fontSize: 15,
+                    fontSize: block.isMultiPeriod ? 12 : 15,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  AppConstants.periodStart(slot.periodNumber),
+                  block.isMultiPeriod
+                      ? '${block.periodCount} hrs'
+                      : AppConstants.periodStart(block.startPeriod),
                   style: TextStyle(
                     color: palette.textSecondary,
                     fontSize: 10,
@@ -493,7 +501,7 @@ class _ClassTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  '${slot.roomNo.isEmpty ? 'Room TBA' : slot.roomNo}  •  ${subject?.type.label ?? 'Free'}',
+                  '${block.roomNo.isEmpty ? 'Room TBA' : block.roomNo}  •  ${subject?.type.label ?? 'Free'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
