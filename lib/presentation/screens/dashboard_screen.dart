@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/constants.dart';
+import '../../core/math_engine.dart';
 import '../../core/theme/palette.dart';
 import '../../data/models/enums.dart';
 import '../../data/models/subject.dart';
@@ -36,7 +37,6 @@ class DashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
-    final overall = ref.watch(overallStatsProvider);
     final blocks = ref.watch(todayBlocksProvider);
     final subjects = ref.watch(subjectsProvider);
     final day = ref.watch(todayDayProvider);
@@ -46,10 +46,6 @@ class DashboardScreen extends ConsumerWidget {
       for (final subject in subjects) subject.id: subject,
     };
 
-    final percentage = (overall['percentage'] as double?) ?? 0;
-    final canBunk = (overall['canBunk75'] as int?) ?? 0;
-    final needed = (overall['needed75'] as int?) ?? 0;
-
     return GlassBackground(
       child: SafeArea(
         child: ListView(
@@ -57,11 +53,7 @@ class DashboardScreen extends ConsumerWidget {
           children: <Widget>[
             _Header(now: now),
             const SizedBox(height: 18),
-            _OverallCard(
-              percentage: percentage,
-              canBunk: canBunk,
-              needed: needed,
-            )
+            _WarningsSection(subjects: subjects)
                 .animate()
                 .fadeIn(duration: 500.ms)
                 .slideY(begin: 0.12, curve: Curves.easeOutCubic),
@@ -248,141 +240,188 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _OverallCard extends StatelessWidget {
-  final double percentage;
-  final int canBunk;
-  final int needed;
+class _WarningsSection extends StatelessWidget {
+  final List<Subject> subjects;
 
-  const _OverallCard({
-    required this.percentage,
-    required this.canBunk,
-    required this.needed,
-  });
+  const _WarningsSection({required this.subjects});
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final clamped = (percentage / 100).clamp(0.0, 1.0).toDouble();
+    final now = DateTime.now();
 
-    final String message;
-    if (canBunk > 0) {
-      message =
-          'You can bunk $canBunk more ${canBunk == 1 ? 'class' : 'classes'} and stay above 75%';
-    } else if (needed > 0) {
-      message =
-          'Attend $needed more ${needed == 1 ? 'class' : 'classes'} to reach 75%';
-    } else {
-      message = 'You are right on the 75% line. Stay sharp!';
+    final warnings = <Map<String, dynamic>>[];
+    for (final subject in subjects) {
+      final total = subject.totalClasses;
+      if (total <= 0) continue;
+      final percentage = AttendanceMath.percentage(
+        subject.attendedClasses,
+        total,
+      );
+      if (percentage < 75) {
+        final needed = AttendanceMath.neededToReach(
+          subject.attendedClasses,
+          total,
+        );
+        warnings.add(<String, dynamic>{
+          'subject': subject,
+          'percentage': percentage,
+          'needed': needed,
+        });
+      }
+    }
+
+    warnings.sort((a, b) {
+      final pa = (a['percentage'] as double);
+      final pb = (b['percentage'] as double);
+      return pa.compareTo(pb);
+    });
+
+    if (warnings.isEmpty) {
+      return GlassCard(
+        padding: const EdgeInsets.all(20),
+        glowColor: palette.safe,
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.check_circle_rounded,
+              color: palette.safe,
+              size: 24,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'All clear',
+                    style: TextStyle(
+                      color: palette.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'No subject is below 75% as of ${DateFormat('d MMM').format(now)}.',
+                    style: TextStyle(
+                      color: palette.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
     }
 
     return GlassCard(
-      padding: const EdgeInsets.all(22),
-      glowColor: palette.accent,
+      padding: const EdgeInsets.all(20),
+      glowColor: palette.danger,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
+              Icon(
+                Icons.warning_rounded,
+                color: palette.danger,
+                size: 24,
+              ),
+              const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      'Overall Attendance',
-                      style: TextStyle(
-                        color: palette.textSecondary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '6th Sem  •  AIDS B',
-                      style: TextStyle(
-                        color: palette.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  'Below 75% — attend to recover',
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: palette.accent.withOpacity(0.16),
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(color: palette.accent.withOpacity(0.4)),
-                ),
-                child: Text(
-                  percentage > 85
-                      ? 'SAFE'
-                      : percentage >= 75
-                          ? 'WATCH'
-                          : 'DANGER',
-                  style: TextStyle(
-                    color: palette.accent,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.8,
-                  ),
+              Text(
+                '${warnings.length}',
+                style: TextStyle(
+                  color: palette.danger,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          SizedBox(
-            width: 156,
-            height: 156,
-            child: Stack(
-              alignment: Alignment.center,
-              children: <Widget>[
-                SizedBox.expand(
-                  child: CircularProgressIndicator(
-                    value: clamped,
-                    strokeWidth: 12,
-                    strokeCap: StrokeCap.round,
-                    backgroundColor: palette.glassBorder,
-                    color: palette.accent,
-                  ),
-                ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
+          const SizedBox(height: 16),
+          ...warnings.asMap().entries.map((entry) {
+            final warning = entry.value;
+            final subject = warning['subject'] as Subject;
+            final percentage = warning['percentage'] as double;
+            final needed = warning['needed'] as int;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: GlassCard(
+                padding: const EdgeInsets.all(14),
+                borderRadius: 16,
+                child: Row(
                   children: <Widget>[
-                    Text(
-                      '${percentage.toStringAsFixed(0)}%',
-                      style: TextStyle(
-                        color: palette.textPrimary,
-                        fontSize: 34,
-                        fontWeight: FontWeight.w800,
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: palette.danger.withOpacity(0.14),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: palette.danger.withOpacity(0.4),
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '${percentage.toStringAsFixed(0)}%',
+                          style: TextStyle(
+                            color: palette.danger,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            subject.name,
+                            style: TextStyle(
+                              color: palette.textPrimary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${subject.attendedClasses} / ${subject.totalClasses} attended',
+                            style: TextStyle(
+                              color: palette.textSecondary,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     Text(
-                      'attendance',
+                      'Attend $needed more',
                       style: TextStyle(
-                        color: palette.textSecondary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                        color: palette.danger,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: palette.accent,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              height: 1.35,
-            ),
-          ),
+              ),
+            );
+          }),
         ],
       ),
     );

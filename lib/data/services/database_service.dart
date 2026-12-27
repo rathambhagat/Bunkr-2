@@ -200,9 +200,6 @@ class DatabaseService {
     DateTime? date,
     int? periodNumber,
   }) async {
-    if (status == AttendanceStatus.cancel) {
-      return;
-    }
     final subject = _subjectsBox.get(subjectId);
     if (subject == null) {
       return;
@@ -211,6 +208,8 @@ class DatabaseService {
     var total = subject.totalClasses;
     var attended = subject.attendedClasses;
     var bunked = subject.bunkedClasses;
+
+    bool updateTotals = true;
 
     switch (status) {
       case AttendanceStatus.present:
@@ -225,15 +224,18 @@ class DatabaseService {
         bunked += 1;
         break;
       case AttendanceStatus.cancel:
-        return;
+        updateTotals = false;
+        break;
     }
 
-    final updated = subject.copyWith(
-      totalClasses: total,
-      attendedClasses: attended,
-      bunkedClasses: bunked,
-    );
-    await _subjectsBox.put(subjectId, updated);
+    if (updateTotals) {
+      final updated = subject.copyWith(
+        totalClasses: total,
+        attendedClasses: attended,
+        bunkedClasses: bunked,
+      );
+      await _subjectsBox.put(subjectId, updated);
+    }
 
     final log = AttendanceLog(
       id: _uuid.v4(),

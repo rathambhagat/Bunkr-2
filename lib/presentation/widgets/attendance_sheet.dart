@@ -71,31 +71,31 @@ class _AttendanceSheet extends ConsumerWidget {
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
 
-    if (status != AttendanceStatus.cancel) {
-      await DatabaseService.instance.markAttendance(
-        block.subjectId,
-        status,
-        periodNumber: block.startPeriod,
-      );
-      ref.read(dataVersionProvider.notifier).state++;
-    }
+    await DatabaseService.instance.markAttendance(
+      block.subjectId,
+      status,
+      periodNumber: block.startPeriod,
+    );
+    ref.read(dataVersionProvider.notifier).state++;
 
     if (context.mounted) {
       navigator.pop();
     }
 
-    if (status == AttendanceStatus.cancel) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Class cancelled. No attendance change.'),
-        ),
-      );
-    } else {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('${status.label} marked for $subjectName'),
-        ),
-      );
+    if (context.mounted) {
+      if (status == AttendanceStatus.cancel) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Class cancelled. No attendance change.'),
+          ),
+        );
+      } else {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('${status.label} marked for $subjectName'),
+          ),
+        );
+      }
     }
   }
 
