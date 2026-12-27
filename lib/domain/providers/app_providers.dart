@@ -10,6 +10,7 @@ import '../../data/models/subject.dart';
 import '../../data/models/timetable_slot.dart';
 import '../../data/services/database_service.dart';
 import '../models/class_block.dart';
+import '../models/history_entry.dart';
 
 final Provider<DatabaseService> databaseServiceProvider =
     Provider<DatabaseService>((ref) => DatabaseService.instance);
@@ -46,6 +47,13 @@ final Provider<List<AttendanceLog>> attendanceLogsProvider =
     return b.periodNumber.compareTo(a.periodNumber);
   });
   return logs;
+});
+
+/// All timetable classes from semester start through today (marked + unmarked).
+final Provider<List<HistoryDay>> historyTimelineProvider =
+    Provider<List<HistoryDay>>((ref) {
+  ref.watch(dataVersionProvider);
+  return DatabaseService.instance.getHistoryTimeline();
 });
 
 final subjectByIdProvider = Provider.family<Subject?, String>((ref, id) {

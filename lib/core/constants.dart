@@ -1,6 +1,9 @@
 class AppConstants {
   const AppConstants._();
 
+  /// First day of the current semester timetable (classes began).
+  static final DateTime semesterStart = DateTime(2026, 12, 14);
+
   static const List<String> periodStarts = <String>[
     '09:00',
     '10:00',

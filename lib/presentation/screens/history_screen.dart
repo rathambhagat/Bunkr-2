@@ -5,10 +5,11 @@ import 'package:intl/intl.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme/palette.dart';
-import '../../data/models/attendance_log.dart';
 import '../../data/models/enums.dart';
 import '../../data/models/subject.dart';
+import '../../domain/models/history_entry.dart';
 import '../../domain/providers/app_providers.dart';
+import '../widgets/attendance_sheet.dart';
 import '../widgets/glass_background.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/history_edit_sheet.dart';
@@ -48,19 +49,17 @@ class HistoryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
-    final logs = ref.watch(attendanceLogsProvider);
+    final timeline = ref.watch(historyTimelineProvider);
     final subjects = ref.watch(subjectsProvider);
 
     final subjectMap = <String, Subject>{
       for (final subject in subjects) subject.id: subject,
     };
 
-    final groups = <DateTime, List<AttendanceLog>>{};
-    for (final log in logs) {
-      final key = DateTime(log.date.year, log.date.month, log.date.day);
-      groups.putIfAbsent(key, () => <AttendanceLog>[]).add(log);
-    }
-    final dates = groups.keys.toList()..sort((a, b) => b.compareTo(a));
+    final unmarkedTotal = timeline.fold<int>(
+      0,
+      (sum, day) => sum + day.unmarkedCount,
+    );
 
     return GlassBackground(
       child: SafeArea(
@@ -78,14 +77,40 @@ class HistoryScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Tap any previous class to change its status or delete it.',
+              'All classes since ${DateFormat('d MMM yyyy').format(AppConstants.semesterStart)}. Tap unmarked ones to fill them in.',
               style: TextStyle(
                 color: palette.textSecondary,
                 fontSize: 12,
               ),
             ),
+            if (unmarkedTotal > 0) ...<Widget>[
+              const SizedBox(height: 12),
+              GlassCard(
+                padding: const EdgeInsets.all(14),
+                glowColor: palette.warning,
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.edit_calendar_rounded,
+                      color: palette.warning,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '$unmarkedTotal unmarked ${unmarkedTotal == 1 ? 'class' : 'classes'} — tap to backfill from your old records.',
+                        style: TextStyle(
+                          color: palette.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 18),
-            if (logs.isEmpty)
+            if (timeline.isEmpty)
               GlassCard(
                 child: Row(
                   children: <Widget>[
@@ -97,7 +122,7 @@ class HistoryScreen extends ConsumerWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'No attendance history yet. Mark your first class from the Dashboard.',
+                        'No scheduled classes in this date range yet.',
                         style: TextStyle(
                           color: palette.textSecondary,
                           fontSize: 13,
@@ -108,8 +133,7 @@ class HistoryScreen extends ConsumerWidget {
                 ),
               )
             else
-              ...dates.map((date) {
-                final dayLogs = groups[date]!;
+              ...timeline.map((HistoryDay day) {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 18),
                   child: Column(
@@ -126,40 +150,62 @@ class HistoryScreen extends ConsumerWidget {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            _dateLabel(date),
-                            style: TextStyle(
-                              color: palette.textPrimary,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
+                          Expanded(
+                            child: Text(
+                              _dateLabel(day.date),
+                              style: TextStyle(
+                                color: palette.textPrimary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
-                          const Spacer(),
                           Text(
-                            '${dayLogs.length} ${dayLogs.length == 1 ? 'class' : 'classes'}',
+                            day.unmarkedCount > 0
+                                ? '${day.markedCount}/${day.entries.length} marked'
+                                : '${day.entries.length} ${day.entries.length == 1 ? 'class' : 'classes'}',
                             style: TextStyle(
-                              color: palette.textSecondary,
+                              color: day.unmarkedCount > 0
+                                  ? palette.warning
+                                  : palette.textSecondary,
                               fontSize: 11,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 10),
-                      ...dayLogs.asMap().entries.map((entry) {
-                        final log = entry.value;
-                        final subject = subjectMap[log.subjectId];
-                        final color = _statusColor(log.status, palette);
+                      ...day.entries.asMap().entries.map((entry) {
+                        final index = entry.key;
+                        final item = entry.value;
+                        final subject = subjectMap[item.block.subjectId];
+                        final log = item.log;
+                        final marked = item.isMarked;
+                        final color = marked
+                            ? _statusColor(log!.status, palette)
+                            : palette.textSecondary;
+
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: GlassCard(
                             padding: const EdgeInsets.all(14),
                             borderRadius: 18,
-                            glowColor: color,
-                            onTap: () => showHistoryEditSheet(
-                              context: context,
-                              log: log,
-                              subjectName: subject?.name ?? 'Class',
-                            ),
+                            glowColor: marked ? color : null,
+                            onTap: () {
+                              if (marked) {
+                                showHistoryEditSheet(
+                                  context: context,
+                                  log: log,
+                                  subjectName: subject?.name ?? 'Class',
+                                );
+                              } else {
+                                showAttendanceSheet(
+                                  context: context,
+                                  block: item.block,
+                                  subjectName: subject?.name ?? 'Class',
+                                );
+                              }
+                            },
                             child: Row(
                               children: <Widget>[
                                 Container(
@@ -176,18 +222,21 @@ class HistoryScreen extends ConsumerWidget {
                                   child: Column(
                                     children: <Widget>[
                                       Text(
-                                        'P${log.periodNumber}',
+                                        item.block.periodLabel,
                                         style: TextStyle(
                                           color: color,
-                                          fontSize: 15,
+                                          fontSize:
+                                              item.block.isMultiPeriod ? 12 : 15,
                                           fontWeight: FontWeight.w800,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        AppConstants.periodStart(
-                                          log.periodNumber,
-                                        ),
+                                        item.block.isMultiPeriod
+                                            ? '${item.block.periodCount} hrs'
+                                            : AppConstants.periodStart(
+                                                item.block.startPeriod,
+                                              ),
                                         style: TextStyle(
                                           color: palette.textSecondary,
                                           fontSize: 10,
@@ -215,7 +264,7 @@ class HistoryScreen extends ConsumerWidget {
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        '${subject?.type.label ?? 'Class'}  •  ${AppConstants.periodRange(log.periodNumber)}',
+                                        '${subject?.type.label ?? 'Class'}  •  ${AppConstants.blockRange(item.block.startPeriod, item.block.endPeriod)}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -240,7 +289,7 @@ class HistoryScreen extends ConsumerWidget {
                                     ),
                                   ),
                                   child: Text(
-                                    log.status.label,
+                                    marked ? log.status.label : 'Not marked',
                                     style: TextStyle(
                                       color: color,
                                       fontSize: 11,
@@ -252,7 +301,7 @@ class HistoryScreen extends ConsumerWidget {
                             ),
                           ),
                         )
-                            .animate(delay: (entry.key * 40).ms)
+                            .animate(delay: (index * 40).ms)
                             .fadeIn(duration: 300.ms)
                             .slideX(begin: 0.04);
                       }),

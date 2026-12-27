@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/constants.dart';
 import '../../core/math_engine.dart';
 import '../../domain/models/class_block.dart';
+import '../../domain/models/history_entry.dart';
 import '../models/adapters.dart';
 import '../models/attendance_log.dart';
 import '../models/daily_override.dart';
@@ -587,6 +588,46 @@ class DatabaseService {
       'needed60': AttendanceMath.neededToReach(attended, total, target: 0.60),
       'canBunk60': AttendanceMath.canBunk(attended, total, target: 0.60),
     };
+  }
+
+  /// Every scheduled class from [from] through [to], newest first.
+  /// Includes unmarked slots so past days can be backfilled.
+  List<HistoryDay> getHistoryTimeline({
+    DateTime? from,
+    DateTime? to,
+  }) {
+    final start = dateOnly(from ?? AppConstants.semesterStart);
+    final end = dateOnly(to ?? DateTime.now());
+    if (end.isBefore(start)) {
+      return const <HistoryDay>[];
+    }
+
+    final days = <HistoryDay>[];
+    for (var cursor = end;
+        !cursor.isBefore(start);
+        cursor = cursor.subtract(const Duration(days: 1))) {
+      final day = DayOfWeek.values[cursor.weekday - 1];
+      final blocks = getBlocksForDay(day, cursor)
+          .where((block) => !block.isRecess && block.subjectId.isNotEmpty)
+          .toList();
+      if (blocks.isEmpty) {
+        continue;
+      }
+
+      final entries = <HistoryEntry>[
+        for (final block in blocks)
+          HistoryEntry(
+            block: block,
+            log: getLogForBlock(
+              cursor,
+              block.startPeriod,
+              block.endPeriod,
+            ),
+          ),
+      ];
+      days.add(HistoryDay(date: cursor, entries: entries));
+    }
+    return days;
   }
 
   static DateTime dateOnly(DateTime value) {
