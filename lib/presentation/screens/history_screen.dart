@@ -26,6 +26,8 @@ class HistoryScreen extends ConsumerWidget {
         return palette.bunk;
       case AttendanceStatus.cancel:
         return palette.cancel;
+      case AttendanceStatus.holiday:
+        return palette.holiday;
     }
   }
 

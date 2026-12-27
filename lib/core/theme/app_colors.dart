@@ -21,5 +21,6 @@ class AppColors {
   static const Color absent = Color(0xFFF87171);
   static const Color bunk = Color(0xFFFBBF24);
   static const Color cancel = Color(0xFF94A3B8);
+  static const Color holiday = Color(0xFF818CF8);
   static const Color recess = Color(0xFF64748B);
 }

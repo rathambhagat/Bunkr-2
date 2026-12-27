@@ -19,6 +19,7 @@ class BunkrPalette extends ThemeExtension<BunkrPalette> {
   final Color absent;
   final Color bunk;
   final Color cancel;
+  final Color holiday;
   final Color recess;
 
   const BunkrPalette({
@@ -37,6 +38,7 @@ class BunkrPalette extends ThemeExtension<BunkrPalette> {
     required this.absent,
     required this.bunk,
     required this.cancel,
+    required this.holiday,
     required this.recess,
   });
 
@@ -57,6 +59,7 @@ class BunkrPalette extends ThemeExtension<BunkrPalette> {
       absent: AppColors.absent,
       bunk: AppColors.bunk,
       cancel: AppColors.cancel,
+      holiday: AppColors.holiday,
       recess: AppColors.recess,
     );
   }
@@ -78,6 +81,7 @@ class BunkrPalette extends ThemeExtension<BunkrPalette> {
     Color? absent,
     Color? bunk,
     Color? cancel,
+    Color? holiday,
     Color? recess,
   }) {
     return BunkrPalette(
@@ -96,6 +100,7 @@ class BunkrPalette extends ThemeExtension<BunkrPalette> {
       absent: absent ?? this.absent,
       bunk: bunk ?? this.bunk,
       cancel: cancel ?? this.cancel,
+      holiday: holiday ?? this.holiday,
       recess: recess ?? this.recess,
     );
   }
@@ -122,6 +127,7 @@ class BunkrPalette extends ThemeExtension<BunkrPalette> {
       absent: Color.lerp(absent, other.absent, t)!,
       bunk: Color.lerp(bunk, other.bunk, t)!,
       cancel: Color.lerp(cancel, other.cancel, t)!,
+      holiday: Color.lerp(holiday, other.holiday, t)!,
       recess: Color.lerp(recess, other.recess, t)!,
     );
   }

@@ -326,11 +326,15 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                itemCount: DayOfWeek.values.length,
+                itemCount: DayOfWeek.values
+                    .where((value) => value != DayOfWeek.sunday)
+                    .length,
                 separatorBuilder: (context, index) =>
                     const SizedBox(width: 10),
                 itemBuilder: (context, index) {
-                  final value = DayOfWeek.values[index];
+                  final value = DayOfWeek.values
+                      .where((dayValue) => dayValue != DayOfWeek.sunday)
+                      .elementAt(index);
                   final isSelected = value == day;
                   return GestureDetector(
                     onTap: () => setState(() => _selected = value),

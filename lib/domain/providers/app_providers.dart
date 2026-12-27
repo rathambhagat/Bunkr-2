@@ -60,7 +60,7 @@ final subjectByIdProvider = Provider.family<Subject?, String>((ref, id) {
 
 final Provider<DayOfWeek?> todayDayProvider = Provider<DayOfWeek?>((ref) {
   final weekday = DateTime.now().weekday;
-  if (weekday >= DateTime.monday && weekday <= DateTime.saturday) {
+  if (weekday >= DateTime.monday && weekday <= DateTime.sunday) {
     return DayOfWeek.values[weekday - 1];
   }
   return null;

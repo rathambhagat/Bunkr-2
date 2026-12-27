@@ -1,6 +1,7 @@
 import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/constants.dart';
 import '../../core/math_engine.dart';
 import '../../domain/models/class_block.dart';
 import '../models/adapters.dart';
@@ -118,7 +119,7 @@ class DatabaseService {
   }
 
   int _totalContribution(AttendanceStatus status) {
-    return status == AttendanceStatus.cancel ? 0 : 1;
+    return status.affectsTotals ? 1 : 0;
   }
 
   int _attendedContribution(AttendanceStatus status) {
@@ -224,6 +225,7 @@ class DatabaseService {
         bunked += 1;
         break;
       case AttendanceStatus.cancel:
+      case AttendanceStatus.holiday:
         updateTotals = false;
         break;
     }
@@ -292,8 +294,9 @@ class DatabaseService {
     final subjects = <String, Subject>{
       for (final subject in _subjectsBox.values) subject.id: subject,
     };
+    final rawSlots = _rawSlotsForDay(day);
     final blocks = ClassBlockBuilder.build(
-      slots: _rawSlotsForDay(day),
+      slots: rawSlots,
       date: target,
       subjects: subjects,
     );
@@ -301,7 +304,7 @@ class DatabaseService {
         .where((override) => isSameDate(override.date, target))
         .toList();
 
-    return blocks.map((block) {
+    final result = blocks.map((block) {
       if (block.isRecess) {
         return block;
       }
@@ -316,6 +319,167 @@ class DatabaseService {
           ? block
           : block.copyWith(subjectId: override.newSubjectId);
     }).toList();
+
+    final coveredPeriods = <int>{};
+    for (final block in result) {
+      for (var period = block.startPeriod;
+          period <= block.endPeriod;
+          period++) {
+        coveredPeriods.add(period);
+      }
+    }
+    for (final slot in rawSlots) {
+      if (slot.isRecess) {
+        coveredPeriods.add(slot.periodNumber);
+      }
+    }
+
+    for (final override in overrides) {
+      if (override.newSubjectId.isEmpty) {
+        continue;
+      }
+      if (coveredPeriods.contains(override.periodNumber)) {
+        continue;
+      }
+      result.add(
+        ClassBlock(
+          id: 'extra_${day.name}_${override.periodNumber}',
+          day: day,
+          startPeriod: override.periodNumber,
+          endPeriod: override.periodNumber,
+          subjectId: override.newSubjectId,
+          roomNo: 'EXTRA',
+          date: target,
+        ),
+      );
+      coveredPeriods.add(override.periodNumber);
+    }
+
+    result.sort((a, b) => a.startPeriod.compareTo(b.startPeriod));
+    return result;
+  }
+
+  /// True when the master timetable has no class at [period] for [day]
+  /// (e.g. Wed/Thu/Fri period 0, or any Sunday period).
+  bool isMasterPeriodEmpty(DayOfWeek day, int period) {
+    final schedule = TimetableSeed.schedule[day];
+    if (schedule == null) {
+      return true;
+    }
+    for (final seed in schedule) {
+      if (seed.period == period) {
+        return seed.subjectId == null && !seed.isRecess;
+      }
+    }
+    return true;
+  }
+
+  bool canAddExtraClass(DayOfWeek day, DateTime date, int period) {
+    if (!isMasterPeriodEmpty(day, period)) {
+      return false;
+    }
+    return getOverrideFor(date, period) == null;
+  }
+
+  /// Free 9–10 slots (period 0) plus every Sunday period.
+  List<int> availableExtraPeriods(DayOfWeek day, DateTime date) {
+    if (day == DayOfWeek.sunday) {
+      return <int>[
+        for (var period = 0; period < AppConstants.periodStarts.length; period++)
+          if (canAddExtraClass(day, date, period)) period,
+      ];
+    }
+    if (canAddExtraClass(day, date, 0)) {
+      return const <int>[0];
+    }
+    return const <int>[];
+  }
+
+  String masterSubjectIdFor(DayOfWeek day, int period) {
+    for (final slot in _rawSlotsForDay(day)) {
+      if (slot.periodNumber == period && !slot.isRecess) {
+        return slot.subjectId;
+      }
+    }
+    return '';
+  }
+
+  AttendanceLog? getLogForBlock(
+    DateTime date,
+    int startPeriod,
+    int endPeriod,
+  ) {
+    final target = dateOnly(date);
+    AttendanceLog? found;
+    for (final log in _logsBox.values) {
+      if (isSameDate(log.date, target) &&
+          log.periodNumber >= startPeriod &&
+          log.periodNumber <= endPeriod) {
+        found = log;
+      }
+    }
+    return found;
+  }
+
+  /// Marks every class on [date] as holiday (no attendance impact).
+  Future<void> markHolidayForDay(DayOfWeek day, DateTime date) async {
+    final target = dateOnly(date);
+    final blocks = getBlocksForDay(day, target)
+        .where((block) => !block.isRecess && block.subjectId.isNotEmpty)
+        .toList();
+
+    for (final block in blocks) {
+      final existing = getLogForBlock(
+        target,
+        block.startPeriod,
+        block.endPeriod,
+      );
+      if (existing == null) {
+        await markAttendance(
+          block.subjectId,
+          AttendanceStatus.holiday,
+          date: target,
+          periodNumber: block.startPeriod,
+        );
+      } else if (existing.status != AttendanceStatus.holiday) {
+        await updateLogStatus(existing.id, AttendanceStatus.holiday);
+      }
+    }
+  }
+
+  Future<void> addExtraClass({
+    required DateTime date,
+    required DayOfWeek day,
+    required int periodNumber,
+    required String subjectId,
+  }) async {
+    if (subjectId.isEmpty ||
+        !canAddExtraClass(day, date, periodNumber)) {
+      return;
+    }
+    await setOverride(
+      date: date,
+      periodNumber: periodNumber,
+      originalSubjectId: '',
+      newSubjectId: subjectId,
+    );
+  }
+
+  Future<void> changeClassForBlock({
+    required DateTime date,
+    required DayOfWeek day,
+    required ClassBlock block,
+    required String newSubjectId,
+  }) async {
+    for (var period = block.startPeriod; period <= block.endPeriod; period++) {
+      final original = masterSubjectIdFor(day, period);
+      await setOverride(
+        date: date,
+        periodNumber: period,
+        originalSubjectId: original,
+        newSubjectId: newSubjectId,
+      );
+    }
   }
 
   List<ClassBlock> getTodayBlocks(DayOfWeek today) {

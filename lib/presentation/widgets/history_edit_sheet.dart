@@ -47,6 +47,8 @@ class _HistoryEditSheet extends ConsumerWidget {
         return palette.bunk;
       case AttendanceStatus.cancel:
         return palette.cancel;
+      case AttendanceStatus.holiday:
+        return palette.holiday;
     }
   }
 
@@ -59,6 +61,7 @@ class _HistoryEditSheet extends ConsumerWidget {
       case AttendanceStatus.bunk:
         return 'assets/lottie/bunk.json';
       case AttendanceStatus.cancel:
+      case AttendanceStatus.holiday:
         return 'assets/lottie/cancel.json';
     }
   }
@@ -139,7 +142,12 @@ class _HistoryEditSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
-    final statuses = AttendanceStatus.values;
+    const statuses = <AttendanceStatus>[
+      AttendanceStatus.present,
+      AttendanceStatus.absent,
+      AttendanceStatus.bunk,
+      AttendanceStatus.cancel,
+    ];
 
     return Padding(
       padding: EdgeInsets.only(

@@ -1,8 +1,8 @@
-enum AttendanceStatus { present, absent, bunk, cancel }
+enum AttendanceStatus { present, absent, bunk, cancel, holiday }
 
 enum SubjectType { theory, lab, project, library, sports }
 
-enum DayOfWeek { monday, tuesday, wednesday, thursday, friday, saturday }
+enum DayOfWeek { monday, tuesday, wednesday, thursday, friday, saturday, sunday }
 
 extension AttendanceStatusX on AttendanceStatus {
   String get label {
@@ -15,8 +15,14 @@ extension AttendanceStatusX on AttendanceStatus {
         return 'Bunk';
       case AttendanceStatus.cancel:
         return 'Cancel';
+      case AttendanceStatus.holiday:
+        return 'Holiday';
     }
   }
+
+  /// Cancel and holiday never affect attendance totals.
+  bool get affectsTotals =>
+      this != AttendanceStatus.cancel && this != AttendanceStatus.holiday;
 }
 
 extension SubjectTypeX on SubjectType {
@@ -51,6 +57,8 @@ extension DayOfWeekX on DayOfWeek {
         return 'Friday';
       case DayOfWeek.saturday:
         return 'Saturday';
+      case DayOfWeek.sunday:
+        return 'Sunday';
     }
   }
 
@@ -68,6 +76,8 @@ extension DayOfWeekX on DayOfWeek {
         return 'Fri';
       case DayOfWeek.saturday:
         return 'Sat';
+      case DayOfWeek.sunday:
+        return 'Sun';
     }
   }
 

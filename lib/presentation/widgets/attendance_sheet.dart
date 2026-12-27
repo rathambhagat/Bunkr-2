@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants.dart';
 import '../../core/theme/palette.dart';
 import '../../data/models/enums.dart';
+import '../../data/models/subject.dart';
 import '../../data/services/database_service.dart';
 import '../../domain/models/class_block.dart';
 import '../../domain/providers/app_providers.dart';
@@ -46,6 +47,8 @@ class _AttendanceSheet extends ConsumerWidget {
         return palette.bunk;
       case AttendanceStatus.cancel:
         return palette.cancel;
+      case AttendanceStatus.holiday:
+        return palette.holiday;
     }
   }
 
@@ -58,6 +61,7 @@ class _AttendanceSheet extends ConsumerWidget {
       case AttendanceStatus.bunk:
         return 'assets/lottie/bunk.json';
       case AttendanceStatus.cancel:
+      case AttendanceStatus.holiday:
         return 'assets/lottie/cancel.json';
     }
   }
@@ -71,11 +75,16 @@ class _AttendanceSheet extends ConsumerWidget {
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
 
-    await DatabaseService.instance.markAttendance(
-      block.subjectId,
-      status,
-      periodNumber: block.startPeriod,
-    );
+    if (status == AttendanceStatus.holiday) {
+      await DatabaseService.instance.markHolidayForDay(block.day, block.date);
+    } else {
+      await DatabaseService.instance.markAttendance(
+        block.subjectId,
+        status,
+        date: block.date,
+        periodNumber: block.startPeriod,
+      );
+    }
     ref.read(dataVersionProvider.notifier).state++;
 
     if (context.mounted) {
@@ -89,6 +98,12 @@ class _AttendanceSheet extends ConsumerWidget {
             content: Text('Class cancelled. No attendance change.'),
           ),
         );
+      } else if (status == AttendanceStatus.holiday) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Holiday marked. All classes today cancelled.'),
+          ),
+        );
       } else {
         messenger.showSnackBar(
           SnackBar(
@@ -99,10 +114,208 @@ class _AttendanceSheet extends ConsumerWidget {
     }
   }
 
+  Future<void> _openChangeClass(BuildContext context, WidgetRef ref) async {
+    HapticFeedback.selectionClick();
+    final subjects = ref.read(subjectsProvider);
+    if (subjects.isEmpty) {
+      return;
+    }
+
+    final palette = context.palette;
+    var selectedId = block.subjectId;
+    if (selectedId.isEmpty ||
+        !subjects.any((subject) => subject.id == selectedId)) {
+      selectedId = subjects.first.id;
+    }
+
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black54,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setLocal) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewInsets.bottom,
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(30)),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      palette.surface,
+                      palette.backgroundBottom,
+                    ],
+                  ),
+                  border: Border(
+                    top: BorderSide(color: palette.glassBorder),
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Center(
+                          child: Container(
+                            width: 44,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: palette.glassBorder,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          'Change class',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: palette.textPrimary,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Attendance will count toward the new subject.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: palette.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        DropdownButtonFormField<String>(
+                          value: selectedId,
+                          isExpanded: true,
+                          dropdownColor: palette.surface,
+                          decoration: InputDecoration(
+                            labelText: 'Subject',
+                            labelStyle:
+                                TextStyle(color: palette.textSecondary),
+                            filled: true,
+                            fillColor: palette.glassFill,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide:
+                                  BorderSide(color: palette.glassBorder),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide:
+                                  BorderSide(color: palette.glassBorder),
+                            ),
+                          ),
+                          items: subjects.map((Subject subject) {
+                            return DropdownMenuItem<String>(
+                              value: subject.id,
+                              child: Text(
+                                subject.name,
+                                style: TextStyle(color: palette.textPrimary),
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (value) {
+                            if (value != null) {
+                              setLocal(() => selectedId = value);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 18),
+                        FilledButton.icon(
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop(selectedId);
+                          },
+                          icon: const Icon(Icons.check_rounded),
+                          label: const Text('Save'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: palette.accent,
+                            foregroundColor: palette.backgroundTop,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (chosen == null || !context.mounted) {
+      return;
+    }
+
+    await DatabaseService.instance.changeClassForBlock(
+      date: block.date,
+      day: block.day,
+      block: block,
+      newSubjectId: chosen,
+    );
+    ref.read(dataVersionProvider.notifier).state++;
+
+    if (context.mounted) {
+      Navigator.of(context).pop();
+      String name = 'selected subject';
+      for (final subject in subjects) {
+        if (subject.id == chosen) {
+          name = subject.name;
+          break;
+        }
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Class changed to $name')),
+      );
+    }
+  }
+
+  Widget _statusPair(
+    BuildContext context,
+    WidgetRef ref,
+    BunkrPalette palette,
+    AttendanceStatus left,
+    AttendanceStatus right,
+  ) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: _StatusButton(
+            status: left,
+            label: left.label,
+            color: _colorFor(left, palette),
+            asset: _assetFor(left),
+            onTap: () => _submit(context, ref, left),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _StatusButton(
+            status: right,
+            label: right.label,
+            color: _colorFor(right, palette),
+            asset: _assetFor(right),
+            onTap: () => _submit(context, ref, right),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
-    final statuses = AttendanceStatus.values;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -171,52 +384,56 @@ class _AttendanceSheet extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 20),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: _StatusButton(
-                        status: statuses[0],
-                        label: statuses[0].label,
-                        color: _colorFor(statuses[0], palette),
-                        asset: _assetFor(statuses[0]),
-                        onTap: () => _submit(context, ref, statuses[0]),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _StatusButton(
-                        status: statuses[1],
-                        label: statuses[1].label,
-                        color: _colorFor(statuses[1], palette),
-                        asset: _assetFor(statuses[1]),
-                        onTap: () => _submit(context, ref, statuses[1]),
-                      ),
-                    ),
-                  ],
+                _statusPair(
+                  context,
+                  ref,
+                  palette,
+                  AttendanceStatus.present,
+                  AttendanceStatus.bunk,
+                ),
+                const SizedBox(height: 12),
+                _statusPair(
+                  context,
+                  ref,
+                  palette,
+                  AttendanceStatus.absent,
+                  AttendanceStatus.cancel,
                 ),
                 const SizedBox(height: 12),
                 Row(
                   children: <Widget>[
                     Expanded(
                       child: _StatusButton(
-                        status: statuses[2],
-                        label: statuses[2].label,
-                        color: _colorFor(statuses[2], palette),
-                        asset: _assetFor(statuses[2]),
-                        onTap: () => _submit(context, ref, statuses[2]),
+                        status: AttendanceStatus.holiday,
+                        label: AttendanceStatus.holiday.label,
+                        color: _colorFor(AttendanceStatus.holiday, palette),
+                        asset: _assetFor(AttendanceStatus.holiday),
+                        onTap: () => _submit(
+                          context,
+                          ref,
+                          AttendanceStatus.holiday,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: _StatusButton(
-                        status: statuses[3],
-                        label: statuses[3].label,
-                        color: _colorFor(statuses[3], palette),
-                        asset: _assetFor(statuses[3]),
-                        onTap: () => _submit(context, ref, statuses[3]),
+                      child: _ActionButton(
+                        label: 'Change Class',
+                        color: palette.accent,
+                        icon: Icons.swap_horiz_rounded,
+                        onTap: () => _openChangeClass(context, ref),
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Holiday cancels every class today. Cancel only affects this class.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: palette.textSecondary,
+                    fontSize: 11,
+                  ),
                 ),
               ],
             ),
@@ -269,6 +486,61 @@ class _StatusButton extends StatelessWidget {
                     color: palette.textPrimary,
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    )
+        .animate()
+        .fadeIn(duration: 300.ms)
+        .scale(begin: const Offset(0.92, 0.92), curve: Curves.easeOutBack);
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  final String label;
+  final Color color;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _ActionButton({
+    required this.label,
+    required this.color,
+    required this.icon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            color: color.withOpacity(0.12),
+            border: Border.all(color: color.withOpacity(0.45)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(icon, color: color, size: 40),
+                const SizedBox(height: 12),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
                   ),
                 ),
               ],

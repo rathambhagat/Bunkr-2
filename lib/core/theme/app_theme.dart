@@ -23,6 +23,7 @@ class AppTheme {
       absent: AppColors.absent,
       bunk: AppColors.bunk,
       cancel: AppColors.cancel,
+      holiday: AppColors.holiday,
       recess: AppColors.recess,
     );
 
