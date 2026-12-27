@@ -2,7 +2,7 @@ enum AttendanceStatus { present, absent, bunk, cancel }
 
 enum SubjectType { theory, lab, project, library, sports }
 
-enum DayOfWeek { monday, tuesday, wednesday, thursday, friday }
+enum DayOfWeek { monday, tuesday, wednesday, thursday, friday, saturday }
 
 extension AttendanceStatusX on AttendanceStatus {
   String get label {
@@ -49,6 +49,8 @@ extension DayOfWeekX on DayOfWeek {
         return 'Thursday';
       case DayOfWeek.friday:
         return 'Friday';
+      case DayOfWeek.saturday:
+        return 'Saturday';
     }
   }
 
@@ -64,6 +66,8 @@ extension DayOfWeekX on DayOfWeek {
         return 'Thu';
       case DayOfWeek.friday:
         return 'Fri';
+      case DayOfWeek.saturday:
+        return 'Sat';
     }
   }
 
