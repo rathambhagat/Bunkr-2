@@ -180,9 +180,8 @@ class HistoryScreen extends ConsumerWidget {
                         final item = entry.value;
                         final subject = subjectMap[item.block.subjectId];
                         final log = item.log;
-                        final marked = item.isMarked;
-                        final color = marked
-                            ? _statusColor(log!.status, palette)
+                        final color = log != null
+                            ? _statusColor(log.status, palette)
                             : palette.textSecondary;
 
                         return Padding(
@@ -190,9 +189,9 @@ class HistoryScreen extends ConsumerWidget {
                           child: GlassCard(
                             padding: const EdgeInsets.all(14),
                             borderRadius: 18,
-                            glowColor: marked ? color : null,
+                            glowColor: log != null ? color : null,
                             onTap: () {
-                              if (marked) {
+                              if (log != null) {
                                 showHistoryEditSheet(
                                   context: context,
                                   log: log,
@@ -289,7 +288,9 @@ class HistoryScreen extends ConsumerWidget {
                                     ),
                                   ),
                                   child: Text(
-                                    marked ? log.status.label : 'Not marked',
+                                    log != null
+                                        ? log.status.label
+                                        : 'Not marked',
                                     style: TextStyle(
                                       color: color,
                                       fontSize: 11,
